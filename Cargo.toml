@@ -1,49 +1,13 @@
-[workspace]
-default-members = ["cosmic-applets", "cosmic-panel-button"]
-members = [
-    "cosmic-app-list",
-    "cosmic-app-list/cosmic-app-list-config",
-    "cosmic-applets",
-    "cosmic-applet-audio",
-    "cosmic-applet-battery",
-    "cosmic-applet-bluetooth",
-    "cosmic-applet-minimize",
-    "cosmic-applet-network",
-    "cosmic-applet-notifications",
-    "cosmic-applet-osk",
-    "cosmic-applet-power",
-    "cosmic-applet-status-area",
-    "cosmic-applet-tiling",
-    "cosmic-applet-time",
-    "cosmic-applet-workspaces",
-    "cosmic-panel-button",
-    "cosmic-applet-input-sources",
-    "cosmic-applet-a11y",
-    "cosmic-applets-config",
-]
+[package]
+name = "cosmic-ext-applet-monochrome-tray"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "System tray for the COSMIC panel that redraws icons in your theme's colours"
+repository = "https://github.com/Shtaiven/cosmic-ext-applet-monochrome-tray"
 
-resolver = "3"
-
-[workspace.dependencies]
-
-
-cosmic-applets-config = { path = "cosmic-applets-config" }
-cctk = { git = "https://github.com/pop-os/cosmic-protocols", package = "cosmic-client-toolkit" }
-cosmic-launch = { git = "https://github.com/pop-os/libcosmic" }
-cosmic-config = { git = "https://github.com/pop-os/libcosmic" }
-cosmic-osk-config = { git = "https://github.com/pop-os/cosmic-osk" }
-cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols", default-features = false, features = [
-    "client",
-] }
-
-anyhow = "1.0.102"
+[dependencies]
 futures = "0.3"
-futures-util = "0.3"
-i18n-embed = { version = "0.16.0", features = [
-    "fluent-system",
-    "desktop-requester",
-] }
-i18n-embed-fl = "0.10"
 libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
     "applet",
     "applet-token",
@@ -53,46 +17,35 @@ libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = fa
     "wayland",
     "winit",
 ] }
-rust-embed = "8.11.0"
+resvg = "0.45.1"
 rustc-hash = "2.1"
-rustix = { version = "1.1", features = ["fs", "process"] }
-zbus = { version = "6.2.1", default-features = false, features = ["tokio"] }
-tracing = "0.1"
-tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
-tracing-log = "0.2.0"
-tokio = { version = "1.49.0", features = ["full"] }
 serde = { version = "1.0.228", features = ["derive"] }
+tokio = { version = "1.49.0", features = ["full"] }
+tracing = "0.1"
+tracing-log = "0.2.0"
+tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+zbus = { version = "6.2.1", default-features = false, features = ["tokio"] }
 
 [profile.release]
 opt-level = 3
 panic = "abort"
 lto = "thin"
 
-[workspace.metadata.cargo-machete]
-ignored = ["libcosmic"]
+# cosmic-applets provides the D-Bus service that tray icons register with
+[package.metadata.deb]
+maintainer = "Steven Eisinger <steven.a.eisinger@gmail.com>"
+section = "x11"
+depends = "$auto, cosmic-applets"
+assets = [
+    ["target/release/cosmic-ext-applet-monochrome-tray", "usr/bin/", "755"],
+    ["data/io.github.shtaiven.CosmicExtAppletMonochromeTray.desktop", "usr/share/applications/", "644"],
+    ["data/io.github.shtaiven.CosmicExtAppletMonochromeTray.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+]
 
-#[patch."https://github.com/pop-os/libcosmic/"]
-#cosmic-config = { git = "https://github.com/pop-os/libcosmic//", branch = "fewer-applet-restarts" }
-#cosmic-launch = { git = "https://github.com/pop-os/libcosmic//", branch = "fewer-applet-restarts" }
-#libcosmic = { git = "https://github.com/pop-os/libcosmic//", branch = "fewer-applet-restarts" }
-#iced_futures = { git = "https://github.com/pop-os/libcosmic//", branch = "fewer-applet-restarts" }
-# cosmic-config = { path = "../libcosmic/cosmic-config" }
-# cosmic-launch = { path = "../libcosmic/cosmic-launch" }
-# libcosmic = { path = "../libcosmic" }
-# iced_futures = { path = "../libcosmic/iced/futures" }
-
-[patch."https://github.com/smithay/client-toolkit.git"]
-sctk = { package = "smithay-client-toolkit", version = "0.20.0" }
-
-# [patch."https://github.com/pop-os/cosmic-protocols"]
-# cosmic-protocols = { path = "../cosmic-protocols" }
-# cosmic-client-toolkit = { path = "../cosmic-protocols/client-toolkit" }
-# cctk = { git = "https://github.com/pop-os/cosmic-protocols//", package = "cosmic-client-toolkit" }
-# cosmic-protocols = { git = "https://github.com/pop-os/cosmic-protocols//", default-features = false, features = [
-#     "client",
-# ] }
-
-# [patch.'https://github.com/pop-os/dbus-settings-bindings']
-# cosmic-dbus-networkmanager = { path = "../dbus-settings-bindings/networkmanager" }
-# upower_dbus = { path = "../dbus-settings-bindings/upower" }
-# nm-secret-agent-manager = { path = "../dbus-settings-bindings/nm-secret-agent-manager" }
+[package.metadata.generate-rpm]
+requires = { cosmic-applets = "*" }
+assets = [
+    { source = "target/release/cosmic-ext-applet-monochrome-tray", dest = "/usr/bin/", mode = "755" },
+    { source = "data/io.github.shtaiven.CosmicExtAppletMonochromeTray.desktop", dest = "/usr/share/applications/", mode = "644" },
+    { source = "data/io.github.shtaiven.CosmicExtAppletMonochromeTray.svg", dest = "/usr/share/icons/hicolor/scalable/apps/", mode = "644" },
+]

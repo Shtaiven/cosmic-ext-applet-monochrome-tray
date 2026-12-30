@@ -1,0 +1,15 @@
+[Desktop Entry]
+Name=Monochrome Tray
+Comment=System tray with icons in your theme's colours
+Type=Application
+Exec=cosmic-ext-applet-monochrome-tray
+Terminal=false
+Categories=COSMIC;
+Keywords=COSMIC;Applet;Tray;Indicator;Notification;Monochrome;
+Icon=io.github.shtaiven.CosmicExtAppletMonochromeTray
+StartupNotify=true
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
+X-OverflowPriority=99
+X-OverflowMinSize=2

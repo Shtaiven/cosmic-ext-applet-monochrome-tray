@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    # The oldest supported Ubuntu, so the packages also run on distros with an older glibc
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y just libdbus-1-dev libegl-dev libwayland-dev libxkbcommon-dev pkg-config
+          rustup toolchain install
+          cargo +stable install --locked cargo-deb cargo-generate-rpm
+      - name: Build packages
+        run: just deb rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            target/debian/*.deb
+            target/generate-rpm/*.rpm
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes target/debian/*.deb target/generate-rpm/*.rpm
