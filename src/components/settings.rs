@@ -6,14 +6,15 @@ use cosmic::{
     iced::{Alignment, Color, Length, widget::row},
     theme,
     widget::{
-        ColorPickerModel, Column,
+        ColorPickerModel, Column, button,
         color_picker::{ColorPickerUpdate, color_button},
-        container, radio, text, toggler,
+        container, icon, radio, text, toggler,
     },
 };
 
 use crate::config::{BadgeColor, IconColor, StatusAreaConfig};
 
+const OPTIONS_TITLE: &str = "Monochrome Tray Settings";
 /// Height of the color area, the same as in COSMIC Settings
 const PICKER_HEIGHT: f32 = 158.0;
 const VERSION_TEXT_SIZE: u16 = 11;
@@ -96,14 +97,34 @@ impl Page {
     }
 
     pub fn view(&self, config: StatusAreaConfig) -> Element<'_, Msg> {
-        match self {
-            Self::Options => view_options(config),
-            Self::ColorPicker(target, model) => view_color_picker(*target, model),
-        }
+        let (previous, title, content) = match self {
+            Self::Options => ("Back", OPTIONS_TITLE, view_options(config)),
+            Self::ColorPicker(target, model) => {
+                (OPTIONS_TITLE, target.label(), view_color_picker(model))
+            }
+        };
+        Column::with_children([view_header(previous, title), content]).into()
     }
 }
 
-fn view_color_picker(target: ColorTarget, model: &ColorPickerModel) -> Element<'_, Msg> {
+/// A link to the previous page above the title, like on sub-pages in COSMIC Settings
+fn view_header(previous: &'static str, title: &'static str) -> Element<'static, Msg> {
+    let back = button::icon(icon::from_name("go-previous-symbolic"))
+        .extra_small()
+        .padding(0)
+        .label(previous)
+        .spacing(4)
+        .class(button::ButtonClass::Link)
+        .on_press(Msg::Close);
+
+    padded_control(
+        Column::with_children([back.into(), text::title4(title).into()])
+            .spacing(theme::active().cosmic().space_xxs()),
+    )
+    .into()
+}
+
+fn view_color_picker(model: &ColorPickerModel) -> Element<'_, Msg> {
     let picker = model
         .builder(Msg::Picker)
         .width(Length::Fill)
@@ -111,11 +132,7 @@ fn view_color_picker(target: ColorTarget, model: &ColorPickerModel) -> Element<'
         .reset_label("Reset to default")
         .build("Recent colors", "Copy to clipboard", "Copied");
 
-    Column::with_children([
-        padded_control(text::body(target.label())).into(),
-        padded_control(picker).into(),
-    ])
-    .into()
+    padded_control(picker).into()
 }
 
 fn view_options(config: StatusAreaConfig) -> Element<'static, Msg> {

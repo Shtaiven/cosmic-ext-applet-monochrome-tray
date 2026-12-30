@@ -170,23 +170,17 @@ impl App {
     }
 
     fn view_menu<'a>(&'a self, id: usize, menu: &'a status_menu::State) -> Element<'a, Msg> {
-        let spacing = cosmic::theme::active().cosmic().spacing;
-        let divider = padded_control(divider::horizontal::default())
-            .padding([spacing.space_xxs, spacing.space_s]);
-
         if let Some(page) = &self.settings {
-            iced::widget::column![
-                menu_button(text::body("Back")).on_press(Msg::Settings(settings::Msg::Close)),
-                divider,
-                page.view(self.config).map(Msg::Settings),
-            ]
-        } else {
-            iced::widget::column![
-                menu.popup_view().map(move |msg| Msg::StatusMenu((id, msg))),
-                divider,
-                menu_button(text::body("Monochrome Tray Settings...")).on_press(Msg::OpenSettings),
-            ]
+            return page.view(self.config).map(Msg::Settings);
         }
+
+        let spacing = cosmic::theme::active().cosmic().spacing;
+        iced::widget::column![
+            menu.popup_view().map(move |msg| Msg::StatusMenu((id, msg))),
+            padded_control(divider::horizontal::default())
+                .padding([spacing.space_xxs, spacing.space_s]),
+            menu_button(text::body("Monochrome Tray Settings...")).on_press(Msg::OpenSettings),
+        ]
         .into()
     }
 
