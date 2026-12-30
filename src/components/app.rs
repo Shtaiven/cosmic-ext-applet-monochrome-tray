@@ -20,7 +20,7 @@ use cosmic::{
     },
     scroll::{DiscreteScrollDelta, DiscreteScrollState},
     surface,
-    widget::{container, divider, mouse_area, text},
+    widget::{color_picker::ColorPickerUpdate, container, divider, mouse_area, text},
 };
 use std::collections::BTreeMap;
 
@@ -46,8 +46,8 @@ pub enum Msg {
     HoveredOverflow,
     Token(TokenUpdate),
     ConfigChanged(StatusAreaConfig),
-    EditConfig(StatusAreaConfig),
-    ShowSettings(bool),
+    OpenSettings,
+    Settings(settings::Msg),
     ThemeChanged,
 }
 
@@ -64,8 +64,8 @@ pub(crate) struct App {
     scroll_states: BTreeMap<usize, DiscreteScrollState>,
     token_tx: Option<calloop::channel::Sender<TokenRequest>>,
     config: StatusAreaConfig,
-    /// Whether the open menu shows the settings instead of the app's entries
-    show_settings: bool,
+    /// Shown in the open menu instead of the app's entries
+    settings: Option<settings::Page>,
 }
 
 impl App {
@@ -74,6 +74,54 @@ impl App {
         for menu in self.menus.values_mut() {
             menu.set_icon_style(style);
         }
+    }
+
+    fn update_settings(&mut self, msg: settings::Msg) -> app::Task<Msg> {
+        match msg {
+            settings::Msg::Edit(config) => self.save_config(config),
+            settings::Msg::PickColor(target) => {
+                self.settings = Some(settings::Page::color_picker(target, &self.config));
+            }
+            settings::Msg::Picker(update) => return self.update_color_picker(update),
+            settings::Msg::Close => {
+                self.settings = match self.settings {
+                    Some(settings::Page::ColorPicker(..)) => Some(settings::Page::Options),
+                    _ => None,
+                };
+            }
+        }
+        Task::none()
+    }
+
+    fn update_color_picker(&mut self, update: ColorPickerUpdate) -> app::Task<Msg> {
+        let Some(settings::Page::ColorPicker(target, model)) = &mut self.settings else {
+            return Task::none();
+        };
+        let target = *target;
+        let is_finished = matches!(update, ColorPickerUpdate::ActionFinished);
+        let is_reset = matches!(update, ColorPickerUpdate::Reset);
+        let task = model.update(update);
+
+        if is_finished && let Some(color) = model.get_applied_color() {
+            self.save_config(target.with_custom_color(self.config, color));
+        }
+        if is_reset {
+            self.save_config(target.with_default_color(self.config));
+            self.settings = Some(settings::Page::Options);
+        }
+        task
+    }
+
+    fn save_config(&mut self, config: StatusAreaConfig) {
+        if let Ok(helper) = Config::new(
+            <Self as cosmic::Application>::APP_ID,
+            StatusAreaConfig::VERSION,
+        ) && let Err(err) = config.write_entry(&helper)
+        {
+            tracing::error!(?err, "Error writing config");
+        }
+        self.config = config;
+        self.update_icon_styles();
     }
 
     fn next_menu_id(&mut self) -> usize {
@@ -126,18 +174,17 @@ impl App {
         let divider = padded_control(divider::horizontal::default())
             .padding([spacing.space_xxs, spacing.space_s]);
 
-        if self.show_settings {
+        if let Some(page) = &self.settings {
             iced::widget::column![
-                menu_button(text::body("Back")).on_press(Msg::ShowSettings(false)),
+                menu_button(text::body("Back")).on_press(Msg::Settings(settings::Msg::Close)),
                 divider,
-                settings::view(self.config).map(Msg::EditConfig),
+                page.view(self.config).map(Msg::Settings),
             ]
         } else {
             iced::widget::column![
                 menu.popup_view().map(move |msg| Msg::StatusMenu((id, msg))),
                 divider,
-                menu_button(text::body("Monochrome Tray Settings..."))
-                    .on_press(Msg::ShowSettings(true)),
+                menu_button(text::body("Monochrome Tray Settings...")).on_press(Msg::OpenSettings),
             ]
         }
         .into()
@@ -220,18 +267,11 @@ impl cosmic::Application for App {
                 self.update_icon_styles();
                 Task::none()
             }
-            Msg::EditConfig(config) => {
-                if let Ok(helper) = Config::new(Self::APP_ID, StatusAreaConfig::VERSION)
-                    && let Err(err) = config.write_entry(&helper)
-                {
-                    tracing::error!(?err, "Error writing config");
-                }
-                self.update(Msg::ConfigChanged(config))
-            }
-            Msg::ShowSettings(show) => {
-                self.show_settings = show;
+            Msg::OpenSettings => {
+                self.settings = Some(settings::Page::Options);
                 Task::none()
             }
+            Msg::Settings(msg) => self.update_settings(msg),
             Msg::ThemeChanged => {
                 self.update_icon_styles();
                 Task::none()
@@ -307,7 +347,7 @@ impl cosmic::Application for App {
                 }
             },
             Msg::TogglePopup(id) => {
-                self.show_settings = false;
+                self.settings = None;
                 self.open_menu = if self.open_menu.is_none() {
                     Some(id)
                 } else {
@@ -417,7 +457,7 @@ impl cosmic::Application for App {
                             cmds.push(destroy_popup(popup_id));
                         }
                         self.open_menu = Some(id);
-                        self.show_settings = false;
+                        self.settings = None;
                     } else {
                         self.open_menu = Some(old_id);
                         return Task::none();
