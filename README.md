@@ -34,8 +34,10 @@ Then open Settings → Desktop → Panel → Configure panel applets, add **Mono
 
 ## Options
 
-Each option is a file in `~/.config/cosmic/io.github.shtaiven.CosmicExtAppletMonochromeTray/v1/`.
-Changes apply immediately.
+Right-click any tray icon and choose **Monochrome Tray Settings...** at the bottom of its menu.
+
+Custom colors can only be set in the config files. Each option is a file in
+`~/.config/cosmic/io.github.shtaiven.CosmicExtAppletMonochromeTray/v1/`. Changes apply immediately.
 
 | File          | Values                                                     | Default      |
 | ------------- | ---------------------------------------------------------- | ------------ |

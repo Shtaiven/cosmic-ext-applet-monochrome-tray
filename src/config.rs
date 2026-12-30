@@ -25,7 +25,7 @@ pub enum BadgeColor {
     SameAsIcon,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, CosmicConfigEntry, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, CosmicConfigEntry, PartialEq, Eq)]
 #[version = 1]
 pub struct StatusAreaConfig {
     /// Draw icons in shades of `icon_color`

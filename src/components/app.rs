@@ -5,6 +5,7 @@ use cosmic::{
     Element, Task, app,
     applet::{
         cosmic_panel_config::PanelAnchor,
+        menu_button, padded_control,
         token::subscription::{TokenRequest, TokenUpdate, activation_token_subscription},
     },
     cctk::sctk::reexports::calloop,
@@ -19,12 +20,12 @@ use cosmic::{
     },
     scroll::{DiscreteScrollDelta, DiscreteScrollState},
     surface,
-    widget::{container, mouse_area},
+    widget::{container, divider, mouse_area, text},
 };
 use std::collections::BTreeMap;
 
 use crate::{
-    components::{monochrome::IconStyle, status_menu},
+    components::{monochrome::IconStyle, settings, status_menu},
     config::StatusAreaConfig,
     subscriptions::{status_notifier_item::StatusNotifierItem, status_notifier_watcher},
 };
@@ -45,6 +46,8 @@ pub enum Msg {
     HoveredOverflow,
     Token(TokenUpdate),
     ConfigChanged(StatusAreaConfig),
+    EditConfig(StatusAreaConfig),
+    ShowSettings(bool),
     ThemeChanged,
 }
 
@@ -61,6 +64,8 @@ pub(crate) struct App {
     scroll_states: BTreeMap<usize, DiscreteScrollState>,
     token_tx: Option<calloop::channel::Sender<TokenRequest>>,
     config: StatusAreaConfig,
+    /// Whether the open menu shows the settings instead of the app's entries
+    show_settings: bool,
 }
 
 impl App {
@@ -114,6 +119,28 @@ impl App {
                     .max(1),
             )
         }
+    }
+
+    fn view_menu<'a>(&'a self, id: usize, menu: &'a status_menu::State) -> Element<'a, Msg> {
+        let spacing = cosmic::theme::active().cosmic().spacing;
+        let divider = padded_control(divider::horizontal::default())
+            .padding([spacing.space_xxs, spacing.space_s]);
+
+        if self.show_settings {
+            iced::widget::column![
+                menu_button(text::body("Back")).on_press(Msg::ShowSettings(false)),
+                divider,
+                settings::view(self.config).map(Msg::EditConfig),
+            ]
+        } else {
+            iced::widget::column![
+                menu.popup_view().map(move |msg| Msg::StatusMenu((id, msg))),
+                divider,
+                menu_button(text::body("Monochrome Tray Settings..."))
+                    .on_press(Msg::ShowSettings(true)),
+            ]
+        }
+        .into()
     }
 
     fn view_overflow_popup(&self) -> cosmic::Element<'_, Msg> {
@@ -193,6 +220,18 @@ impl cosmic::Application for App {
                 self.update_icon_styles();
                 Task::none()
             }
+            Msg::EditConfig(config) => {
+                if let Ok(helper) = Config::new(Self::APP_ID, StatusAreaConfig::VERSION)
+                    && let Err(err) = config.write_entry(&helper)
+                {
+                    tracing::error!(?err, "Error writing config");
+                }
+                self.update(Msg::ConfigChanged(config))
+            }
+            Msg::ShowSettings(show) => {
+                self.show_settings = show;
+                Task::none()
+            }
             Msg::ThemeChanged => {
                 self.update_icon_styles();
                 Task::none()
@@ -268,6 +307,7 @@ impl cosmic::Application for App {
                 }
             },
             Msg::TogglePopup(id) => {
+                self.show_settings = false;
                 self.open_menu = if self.open_menu.is_none() {
                     Some(id)
                 } else {
@@ -377,6 +417,7 @@ impl cosmic::Application for App {
                             cmds.push(destroy_popup(popup_id));
                         }
                         self.open_menu = Some(id);
+                        self.show_settings = false;
                     } else {
                         self.open_menu = Some(old_id);
                         return Task::none();
@@ -636,10 +677,7 @@ impl cosmic::Application for App {
                 Some(menu) => self
                     .core
                     .applet
-                    .popup_container(
-                        container(menu.popup_view().map(move |msg| Msg::StatusMenu((id, msg))))
-                            .padding([pad, 0.]),
-                    )
+                    .popup_container(container(self.view_menu(id, menu)).padding([pad, 0.]))
                     .into(),
                 None => unreachable!(),
             },

@@ -3,4 +3,5 @@
 
 pub mod app;
 pub mod monochrome;
+pub mod settings;
 pub mod status_menu;
