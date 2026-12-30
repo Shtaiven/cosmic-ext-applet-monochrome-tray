@@ -10,7 +10,10 @@ use cosmic::{
 };
 use std::path::{Path, PathBuf};
 
-use crate::subscriptions::status_notifier_item::{IconUpdate, Layout, StatusNotifierItem};
+use crate::{
+    components::monochrome::{self, IconStyle},
+    subscriptions::status_notifier_item::{IconUpdate, Layout, StatusNotifierItem},
+};
 
 #[derive(Clone, Debug)]
 pub enum Msg {
@@ -26,12 +29,15 @@ pub struct State {
     expanded: Option<i32>,
     // TODO handle icon with multiple sizes?
     icon_handle: icon::Handle,
+    /// The app's own icon, or `None` while a placeholder is shown
+    original_icon: Option<icon::Handle>,
+    icon_style: Option<IconStyle>,
     icon_theme_path: Option<PathBuf>,
     click_event: Option<(i32, bool)>,
 }
 
 impl State {
-    pub fn new(item: StatusNotifierItem) -> (Self, iced::Task<Msg>) {
+    pub fn new(item: StatusNotifierItem, icon_style: Option<IconStyle>) -> (Self, iced::Task<Msg>) {
         (
             Self {
                 item,
@@ -40,6 +46,8 @@ impl State {
                 icon_handle: icon::from_name("application-default")
                     .prefer_svg(true)
                     .handle(),
+                original_icon: None,
+                icon_style,
                 icon_theme_path: None,
                 click_event: None,
             },
@@ -87,13 +95,16 @@ impl State {
                         }));
 
                     if let Some(icon) = icon_pixmap {
-                        self.icon_handle = icon.clone();
+                        let is_placeholder = matches!(icon.data, icon::Data::Svg(_));
+                        self.original_icon = (!is_placeholder).then(|| icon.clone());
+                        self.icon_handle = icon;
+                        self.redraw_icon();
                         return iced::Task::none();
                     }
                 }
 
                 // Load icon by path if the name is a path.
-                self.icon_handle = if Path::new(&icon_name).exists() {
+                self.original_icon = Some(if Path::new(&icon_name).exists() {
                     icon::from_path(Path::new(&icon_name).to_path_buf()).symbolic(true)
                 } else {
                     let mut builder = icon::from_name(icon_name).prefer_svg(true).fallback(Some(
@@ -108,7 +119,8 @@ impl State {
                     }
 
                     builder.handle()
-                };
+                });
+                self.redraw_icon();
 
                 iced::Task::none()
             }
@@ -151,6 +163,21 @@ impl State {
 
     pub fn name(&self) -> &str {
         self.item.name()
+    }
+
+    pub fn set_icon_style(&mut self, icon_style: Option<IconStyle>) {
+        self.icon_style = icon_style;
+        self.redraw_icon();
+    }
+
+    fn redraw_icon(&mut self) {
+        let Some(original) = self.original_icon.clone().map(icon::Handle::refreshed) else {
+            return;
+        };
+        self.icon_handle = self
+            .icon_style
+            .and_then(|style| monochrome::redraw(&original, &style))
+            .unwrap_or(original);
     }
 
     pub fn icon_handle(&self) -> &icon::Handle {

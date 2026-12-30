@@ -6,6 +6,7 @@ license = "GPL-3.0-only"
 
 [dependencies]
 futures.workspace = true
+resvg = "0.45.1"
 libcosmic.workspace = true
 serde.workspace = true
 rustc-hash.workspace = true

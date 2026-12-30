@@ -1203,6 +1203,7 @@ version = "1.12.0"
 dependencies = [
  "futures",
  "libcosmic",
+ "resvg",
  "rustc-hash 2.1.4",
  "serde",
  "tokio",

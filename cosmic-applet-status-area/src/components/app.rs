@@ -8,6 +8,7 @@ use cosmic::{
         token::subscription::{TokenRequest, TokenUpdate, activation_token_subscription},
     },
     cctk::sctk::reexports::calloop,
+    cosmic_config::{Config, CosmicConfigEntry},
     iced::{
         self,
         Event::Mouse,
@@ -23,7 +24,8 @@ use cosmic::{
 use std::collections::BTreeMap;
 
 use crate::{
-    components::status_menu,
+    components::{monochrome::IconStyle, status_menu},
+    config::StatusAreaConfig,
     subscriptions::{status_notifier_item::StatusNotifierItem, status_notifier_watcher},
 };
 
@@ -42,6 +44,8 @@ pub enum Msg {
     ToggleOverflow,
     HoveredOverflow,
     Token(TokenUpdate),
+    ConfigChanged(StatusAreaConfig),
+    ThemeChanged,
 }
 
 #[derive(Default)]
@@ -56,9 +60,17 @@ pub(crate) struct App {
     hovered_menu: Option<usize>,
     scroll_states: BTreeMap<usize, DiscreteScrollState>,
     token_tx: Option<calloop::channel::Sender<TokenRequest>>,
+    config: StatusAreaConfig,
 }
 
 impl App {
+    fn update_icon_styles(&mut self) {
+        let style = IconStyle::from_active_theme(&self.config);
+        for menu in self.menus.values_mut() {
+            menu.set_icon_style(style);
+        }
+    }
+
     fn next_menu_id(&mut self) -> usize {
         self.max_menu_id += 1;
         self.max_menu_id
@@ -137,9 +149,15 @@ impl cosmic::Application for App {
     const APP_ID: &'static str = "com.system76.CosmicAppletStatusArea";
 
     fn init(core: app::Core, _flags: ()) -> (Self, app::Task<Msg>) {
+        let config = Config::new(Self::APP_ID, StatusAreaConfig::VERSION)
+            .ok()
+            .map(|c| StatusAreaConfig::get_entry(&c).unwrap_or_else(|(_, config)| config))
+            .unwrap_or_default();
+
         (
             Self {
                 core,
+                config,
                 ..Self::default()
             },
             Task::none(),
@@ -158,9 +176,27 @@ impl cosmic::Application for App {
         Some(cosmic::applet::style())
     }
 
+    fn system_theme_update(
+        &mut self,
+        _keys: &[&'static str],
+        _new_theme: &cosmic::cosmic_theme::Theme,
+    ) -> app::Task<Msg> {
+        // The active theme is only replaced after this returns, so restyle in a later message.
+        cosmic::task::message(cosmic::action::app(Msg::ThemeChanged))
+    }
+
     fn update(&mut self, message: Msg) -> app::Task<Msg> {
         match message {
             Msg::None => Task::none(),
+            Msg::ConfigChanged(config) => {
+                self.config = config;
+                self.update_icon_styles();
+                Task::none()
+            }
+            Msg::ThemeChanged => {
+                self.update_icon_styles();
+                Task::none()
+            }
             Msg::Activate(id) => {
                 if let Some(token_tx) = self.token_tx.as_ref() {
                     let _ = token_tx.send(TokenRequest {
@@ -193,7 +229,8 @@ impl cosmic::Application for App {
                     Task::none()
                 }
                 status_notifier_watcher::Event::Registered(name) => {
-                    let (state, cmd) = status_menu::State::new(name);
+                    let (state, cmd) =
+                        status_menu::State::new(name, IconStyle::from_active_theme(&self.config));
                     if let Some((id, m)) = self
                         .menus
                         .iter_mut()
@@ -505,6 +542,7 @@ impl cosmic::Application for App {
     }
 
     fn on_applet_settings(&mut self) -> app::Task<Msg> {
+        self.update_icon_styles();
         self.resize_window()
     }
 
@@ -512,6 +550,13 @@ impl cosmic::Application for App {
         let mut subscriptions = Vec::new();
 
         subscriptions.push(status_notifier_watcher::subscription().map(Msg::StatusNotifier));
+
+        subscriptions.push(self.core.watch_config(Self::APP_ID).map(|update| {
+            for err in update.errors {
+                tracing::debug!(?err, "Error watching config");
+            }
+            Msg::ConfigChanged(update.config)
+        }));
 
         for (id, menu) in &self.menus {
             let is_open = self.open_menu == Some(*id);
